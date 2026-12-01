@@ -10,7 +10,7 @@
     <!-- DataTables CSS -->
     <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
     <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.dataTables.min.css">
-    <link rel="stylesheet" href="<?php echo base_url('assetsNew/dist/css/admin-theme.css') ?>?v=7">
+    <link rel="stylesheet" href="<?php echo base_url('assetsNew/dist/css/admin-theme.css') ?>?v=8">
 
     <!-- jQuery -->
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
@@ -61,17 +61,25 @@
 
                         <tbody>
                         <?php foreach ($boost as $index => $row): ?>
+                            <?php $byCredits = ($row->payment_method === 'credits'); ?>
                             <tr>
                                 <td><?= $index + 1 ?></td>
-<td><?= htmlspecialchars($row->first_name ?? 'N/A') ?></td>
+                                <td><?= htmlspecialchars($row->first_name ?? 'N/A') ?></td>
                                 <td><?= htmlspecialchars($row->start_date) ?></td>
                                 <td><?= htmlspecialchars($row->end_date) ?></td>
                                 <td><?= htmlspecialchars($row->days) ?></td>
-                                <td>₹ <?= htmlspecialchars($row->price) ?></td>
-                                <td><?= htmlspecialchars($row->tax) ?>%</td>
-                                <td><b>₹ <?= htmlspecialchars($row->total_price) ?></b></td>
-                                <td><?= htmlspecialchars($row->payment_method) ?></td>
-                              <td><?= htmlspecialchars($row->status) ?></td>
+                                <?php if ($byCredits): ?>
+                                    <td><?= (int) $row->price ?> credits</td>
+                                    <td>&mdash;</td>
+                                    <td><b><?= (int) $row->total_price ?> credits</b></td>
+                                    <td><span class="badge" style="background:#fff3e9;color:#c2410c;">Credits</span></td>
+                                <?php else: ?>
+                                    <td>&#8377; <?= htmlspecialchars($row->price) ?></td>
+                                    <td><?= htmlspecialchars($row->tax) ?>%</td>
+                                    <td><b>&#8377; <?= htmlspecialchars($row->total_price) ?></b></td>
+                                    <td><span class="badge" style="background:#eef2ff;color:#3730a3;"><?= htmlspecialchars($row->payment_method) ?></span></td>
+                                <?php endif; ?>
+                                <td><?= htmlspecialchars($row->status) ?></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>

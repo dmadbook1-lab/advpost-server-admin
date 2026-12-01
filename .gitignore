@@ -46,3 +46,13 @@ storage/db_backups/
 
 # macOS AppleDouble files (created on exFAT drives)
 ._*
+
+# Cleanup: secrets, caches and OS/editor junk (added before push)
+.env
+*.json.key
+advpost-video-*.json
+__pycache__/
+*.pyc
+._*
+.DS_Store
+*.code-workspace

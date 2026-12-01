@@ -27,7 +27,7 @@ $reportPostActive = (strpos($current, 'report_post') !== false) ? 'active' : '';
   <link rel="stylesheet" href="<?php echo base_url('assetsNew/dist/css/adminlte.min.css') ?>">
   <link rel="stylesheet" href="<?php echo base_url('assetsNew/plugins/overlayScrollbars/css/OverlayScrollbars.min.css') ?>">
   <link rel="stylesheet" href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css">
-  <link rel="stylesheet" href="<?php echo base_url('assetsNew/dist/css/admin-theme.css') ?>?v=7">
+  <link rel="stylesheet" href="<?php echo base_url('assetsNew/dist/css/admin-theme.css') ?>?v=8">
 </head>
 <body class="hold-transition sidebar-mini layout-fixed">
 <div class="wrapper">

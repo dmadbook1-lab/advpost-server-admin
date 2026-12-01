@@ -793,6 +793,23 @@ public function service_request_post()
         return;
     }
 
+    // Credits: a service request costs the admin-set price (0 = free).
+    $this->load->model('Credit_model');
+    $svcCost = (int) $this->Credit_model->cost_of('service_request');
+    $svcRef  = 'svc_' . (int) $user->id . '_' . bin2hex(random_bytes(6));
+    if ($svcCost > 0) {
+        $bal = $this->Credit_model->remove((int) $user->id, $svcCost, 'spend', $svcRef, 'service_request');
+        if ($bal === false) {
+            echo json_encode([
+                "status"   => "insufficient",
+                "message"  => "Not enough credits",
+                "required" => $svcCost,
+                "balance"  => $this->Credit_model->get_balance((int) $user->id),
+            ]);
+            return;
+        }
+    }
+
     $id = $this->Common_model->add_service_request([
         'user_id'       => (int) $user->id,
         'service_key'   => $serviceKey,
@@ -804,7 +821,12 @@ public function service_request_post()
         'status'        => 'new',
     ]);
 
-    echo json_encode(["status" => "success", "message" => "Request sent to admin", "request_id" => (int) $id]);
+    if (!$id && $svcCost > 0) {
+        $this->Credit_model->refund_spend((int) $user->id, $svcRef);
+    }
+    echo json_encode(["status" => $id ? "success" : "failed",
+                      "message" => $id ? "Request sent to admin" : "Could not send the request",
+                      "request_id" => (int) $id]);
 }
 
 public function my_service_requests_post()
@@ -2270,7 +2292,23 @@ public function like_post_post()
         return;
     }
 
-    // ELSE → LIKE
+    // ELSE → LIKE  (charged when the admin has priced likes)
+    $this->load->model('Credit_model');
+    $likeCost = (int) $this->Credit_model->cost_of('like_post');
+    if ($likeCost > 0) {
+        $likeRef = 'like_' . $post_id . '_' . (int) $user_id;
+        if ($this->Credit_model->remove((int) $user_id, $likeCost, 'spend', $likeRef, 'like_post') === false) {
+            echo json_encode([
+                "response_code" => 0,
+                "status" => "insufficient",
+                "message" => "Not enough credits to like this post",
+                "required" => $likeCost,
+                "balance" => $this->Credit_model->get_balance((int) $user_id),
+            ]);
+            return;
+        }
+    }
+
     $this->db->insert($like_table, [
         'user_id' => $user_id,
         $id_column => $post_id,
@@ -3688,6 +3726,9 @@ $this->db->query("SET NAMES utf8mb4");
         $s3Key = adv_user_media_key($user_id, 'stories', $insert_id, 'media', $fileName);
         $s3Url = adv_s3_upload_file_field($_FILES['url'], $s3Key);
         if ($s3Url === false) {
+            // Remove the stub row inserted above; otherwise it is listed as a
+            // story with an empty URL and shows up as a blank story.
+            $this->db->where('story_id', $insert_id)->delete('story');
             echo json_encode([
                 'response_code' => '0',
                 'message'       => 'Story upload to S3 failed: ' . adv_s3_last_error(),
@@ -3704,6 +3745,7 @@ $this->db->query("SET NAMES utf8mb4");
         $s3Key = adv_user_media_key($user_id, 'stories', $insert_id, 'thumbnails', $fileThumb);
         $s3Url = adv_s3_upload_file_field($_FILES['video_thumbnail'], $s3Key);
         if ($s3Url === false) {
+            $this->db->where('story_id', $insert_id)->delete('story');
             echo json_encode([
                 'response_code' => '0',
                 'message'       => 'Story thumbnail S3 upload failed: ' . adv_s3_last_error(),
@@ -3785,6 +3827,7 @@ public function get_story_by_user_post()
         FROM story
         WHERE user_id = ?
         AND is_delete = 0
+        AND url <> ''
         AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
         ORDER BY story_id DESC
         LIMIT 1
@@ -3797,6 +3840,7 @@ public function get_story_by_user_post()
             FROM story
             WHERE user_id = ?
             AND is_delete = 0
+        AND url <> ''
             AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
         ", [$user_id])->row();
 
@@ -3822,6 +3866,7 @@ public function get_story_by_user_post()
             FROM story
             WHERE user_id = ?
             AND is_delete = 0
+        AND url <> ''
             AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
             ORDER BY created_at DESC
         ", [$user_id])->result();
@@ -3857,6 +3902,7 @@ public function get_story_by_user_post()
             SELECT user_id, MAX(story_id) AS max_story_id
             FROM story
             WHERE is_delete = 0
+            AND url <> ''
             AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
             AND user_id != ?
             GROUP BY user_id
@@ -3873,6 +3919,7 @@ public function get_story_by_user_post()
             FROM story
             WHERE user_id = ?
             AND is_delete = 0
+        AND url <> ''
             AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
         ", [$list->user_id])->row();
 
@@ -3897,6 +3944,7 @@ public function get_story_by_user_post()
             FROM story
             WHERE user_id = ?
             AND is_delete = 0
+        AND url <> ''
             AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
             ORDER BY created_at DESC
         ", [$list->user_id])->result();
@@ -4450,6 +4498,18 @@ public function check_auth_status_post()
         return;
     }
 
+    // Session expired (30 days after login): the app must log the user out.
+    $expiresAt = $user->token_expiry ? strtotime($user->token_expiry) : false;
+    if ($expiresAt === false || $expiresAt < time()) {
+        echo json_encode([
+            "response_code" => "0",
+            "message" => "Session expired, please log in again",
+            "status" => "failed",
+            "account_status" => "Expired"
+        ]);
+        return;
+    }
+
     $isActive = ((string)$user->status === '1');
     $account_status = $isActive ? 'Activated' : 'Deactivated';
 
@@ -4997,7 +5057,12 @@ public function search_username_post()
     /* ================= USERS SEARCH (AS IT IS) ================= */
     $this->db->select("*");
     $this->db->from("users");
-    $this->db->like("username", $text, "after");
+    // Match anywhere in the username, first name or last name.
+    $this->db->group_start();
+    $this->db->like("username", $text);
+    $this->db->or_like("first_name", $text);
+    $this->db->or_like("last_name", $text);
+    $this->db->group_end();
 
     if (!empty($blockedUserIds)) {
         $this->db->where_not_in("id", $blockedUserIds);
@@ -5362,6 +5427,10 @@ public function get_all_reels_datainshow_post()
         "message" => !empty($final_posts) ? "Content Found" : "Content Not Found",
         "recent_content" => $final_posts,
         "current_page" => $page,
+        // Based on the RAW page size: posts without media are skipped below,
+        // so a short final_posts list does not mean the feed has ended.
+        "has_more" => count($posts) >= $limit,
+        "last_page" => count($posts) >= $limit ? $page + 1 : $page,
         "status" => !empty($final_posts) ? "success" : "failure"
     ]);
 }
@@ -10907,6 +10976,82 @@ public function add_post_boost_post()
         $district       = $rawInput['district'] ?? null;
         $taluka         = $rawInput['taluka'] ?? null;
         $country        = $rawInput['country'] ?? null;
+
+        /* ===============================
+           PAY WITH CREDITS (price per day set in the admin panel)
+        =============================== */
+        if (!empty($rawInput['pay_with_credits'])) {
+            $this->load->model('Credit_model');
+
+            $ownPost = $this->db->where('post_id', (int) $post_id)
+                                ->where('user_id', (int) $user_id)
+                                ->get('posts')->row();
+            if (!$ownPost) {
+                return $this->output->set_status_header(403)->set_output(json_encode([
+                    "status" => "error", "message" => "You can only boost your own post"]));
+            }
+
+            $today = date('Y-m-d');
+            $alreadyBoosted = $this->db->where('post_id', (int) $post_id)
+                                       ->where('status', 'paid')
+                                       ->where('end_date >=', $today)
+                                       ->count_all_results('post_boost');
+            if ($alreadyBoosted > 0) {
+                return $this->output->set_status_header(400)->set_output(json_encode([
+                    "status" => "error", "message" => "This post is already boosted"]));
+            }
+
+            $boostDays = max(1, min(30, (int) $days));
+            $perDay    = (int) $this->Credit_model->cost_of('boost_per_day');
+            $credits   = $boostDays * $perDay;
+            $boostRef  = 'boost_' . (int) $post_id . '_' . bin2hex(random_bytes(6));
+
+            if ($credits > 0) {
+                $bal = $this->Credit_model->remove((int) $user_id, $credits, 'spend', $boostRef, 'boost');
+                if ($bal === false) {
+                    return $this->output->set_status_header(200)->set_output(json_encode([
+                        "status" => "insufficient",
+                        "message" => "Not enough credits",
+                        "required" => $credits,
+                        "balance" => $this->Credit_model->get_balance((int) $user_id),
+                    ]));
+                }
+            }
+
+            $this->db->insert('post_boost', [
+                'user_id'        => (int) $user_id,
+                'post_id'        => (int) $post_id,
+                'start_date'     => $today,
+                'end_date'       => date('Y-m-d', strtotime('+' . ($boostDays - 1) . ' days')),
+                'days'           => (string) $boostDays,
+                'price'          => (string) $credits,
+                'tax'            => '0',
+                'total_price'    => (string) $credits,
+                'payment_method' => 'credits',
+                'status'         => 'paid',
+                'state'          => $rawInput['state'] ?? null,
+                'district'       => $rawInput['district'] ?? null,
+                'taluka'         => $rawInput['taluka'] ?? null,
+                'country'        => $rawInput['country'] ?? null,
+                'isBoostPost'    => 1,
+                'created_at'     => date('Y-m-d H:i:s'),
+            ]);
+
+            if (!$this->db->affected_rows()) {
+                if ($credits > 0) { $this->Credit_model->refund_spend((int) $user_id, $boostRef); }
+                return $this->output->set_status_header(500)->set_output(json_encode([
+                    "status" => "error", "message" => "Could not boost the post. Credits were not charged."]));
+            }
+
+            return $this->output->set_status_header(200)->set_output(json_encode([
+                "status"   => "success",
+                "message"  => "Post boosted for {$boostDays} day(s)",
+                "post_id"  => (int) $post_id,
+                "days"     => $boostDays,
+                "charged"  => $credits,
+                "balance"  => $this->Credit_model->get_balance((int) $user_id),
+            ]));
+        }
 
         /* ===============================
            VALIDATION

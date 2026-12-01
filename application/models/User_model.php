@@ -21,6 +21,8 @@ class User_model extends CI_Model
         $this->db->from('users'); // 👈 table name
         $this->db->where('token', $token);
         $this->db->where('status', '1');
+        // Sessions expire 30 days after login (token_expiry is set in the login flow).
+        $this->db->where('token_expiry >=', date('Y-m-d H:i:s'));
         $query = $this->db->get();
 
         if ($query->num_rows() === 1) {
@@ -29,7 +31,7 @@ class User_model extends CI_Model
 
         return false;
     }
-    
+
     public function validate_token($token)
 {
     if (empty($token)) {

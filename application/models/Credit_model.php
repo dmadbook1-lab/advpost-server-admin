@@ -17,7 +17,15 @@ class Credit_model extends CI_Model
     const TYPES = ['purchase', 'admin_grant', 'admin_deduct', 'spend', 'refund', 'bonus'];
 
     /** Default price list (credits per action). Editable by the admin. */
-    const DEFAULT_COSTS = ['ai_photo' => 1, 'ai_video' => 5];
+    // Credits charged per action. 0 = free. Admin sets these in Credit admin > Pricing.
+    // boost_per_day: credits for each day a post is boosted (shown at the top of the feed).
+    const DEFAULT_COSTS = [
+        'ai_photo'        => 1,
+        'ai_video'        => 5,
+        'boost_per_day'   => 0,
+        'service_request' => 0,
+        'like_post'       => 0,
+    ];
 
     public function __construct()
     {

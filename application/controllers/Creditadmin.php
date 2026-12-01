@@ -56,7 +56,7 @@ class Creditadmin extends CI_Controller
 
     public function save_costs()
     {
-        foreach (['ai_photo', 'ai_video'] as $a) {
+        foreach (['ai_photo', 'ai_video', 'boost_per_day', 'service_request', 'like_post'] as $a) {
             $v = $this->input->post('cost_' . $a);
             if ($v !== null && $v !== '') { $this->Credit_model->set_cost($a, (int) $v); }
         }
