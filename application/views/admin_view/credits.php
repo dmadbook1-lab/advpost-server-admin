@@ -6,7 +6,7 @@
 <title>Credits</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
-<link rel="stylesheet" href="<?php echo base_url('assetsNew/dist/css/admin-theme.css') ?>?v=7">
+<link rel="stylesheet" href="<?php echo base_url('assetsNew/dist/css/admin-theme.css') ?>?v=8">
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
@@ -156,6 +156,14 @@
         <input type="number" min="0" name="cost_ai_photo" value="<?= (int)$costs['ai_photo'] ?>" class="form-control"></div>
       <div class="mb-3"><label class="form-label">AI Video (one video)</label>
         <input type="number" min="0" name="cost_ai_video" value="<?= (int)$costs['ai_video'] ?>" class="form-control"></div>
+      <div class="mb-3"><label class="form-label">Boost (credits per day)</label>
+        <input type="number" min="0" name="cost_boost_per_day" value="<?= (int)$costs['boost_per_day'] ?>" class="form-control">
+        <div class="form-text">A boosted post is shown at the top of the feed for each day bought.</div></div>
+      <div class="mb-3"><label class="form-label">Service request (per request)</label>
+        <input type="number" min="0" name="cost_service_request" value="<?= (int)$costs['service_request'] ?>" class="form-control"></div>
+      <div class="mb-3"><label class="form-label">Like (per like)</label>
+        <input type="number" min="0" name="cost_like_post" value="<?= (int)$costs['like_post'] ?>" class="form-control">
+        <div class="form-text">Charged when a user likes a post. Unliking does not refund.</div></div>
       <p class="text-muted small">Set 0 to make an action free.</p>
       <div class="form-check form-switch mb-3">
         <input class="form-check-input" type="checkbox" role="switch" id="videoEnabled" name="video_enabled" value="1" <?= $video_enabled ? 'checked' : '' ?>>
@@ -204,7 +212,7 @@
 <script>
 $(function () {
   if ($('#ledgerTable tbody tr').length) {
-    $('#ledgerTable').DataTable({ order: [[0, 'desc']], pageLength: 25, scrollX: true });
+    $('#ledgerTable').DataTable({ order: [[0, 'desc']], pageLength: 25 });
   }
   // user picker
   var timer;
