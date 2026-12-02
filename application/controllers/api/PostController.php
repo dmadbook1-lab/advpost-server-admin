@@ -1474,10 +1474,14 @@ public function add_post_post()
         }
 
         // 🔹 Image Upload → S3  users/{uid}/posts/{post_id}/images/
+        $imagesAttempted = 0;
+        $imagesStored    = 0;
         if (!empty($_FILES['post_image']['name'])) {
             $images = ensure_array($_FILES['post_image']);
             foreach ($images['name'] as $key => $image) {
-                if ((int) $images['error'][$key] !== 0 || empty($images['tmp_name'][$key])) {
+                $imagesAttempted++;
+                if ((int) $images['error'][$key] !== 0 || empty($images['tmp_name'][$key])
+                    || (int) ($images['size'][$key] ?? 0) <= 0) {
                     continue;
                 }
 
@@ -1507,7 +1511,14 @@ public function add_post_post()
                     'new_post'   => $s3Url,
                     'created_at' => date('Y-m-d H:i:s')
                 ]);
+                $imagesStored++;
             }
+        }
+
+        // Every attached image failed to upload: do not report a successful
+        // photo post that has no picture in it.
+        if ($post_type !== 'reel' && $imagesAttempted > 0 && $imagesStored === 0) {
+            throw new Exception('Image upload failed. Please try again.');
         }
 
         // 🔹 Video Upload → S3
@@ -1572,7 +1583,7 @@ public function add_post_post()
 
         if ($post_type === 'reel' && !$videoUploaded) {
             // Roll back empty reel rows so the client can retry.
-            $this->db->where('id', $post_id)->delete('posts');
+            $this->db->where('post_id', $post_id)->delete('posts');
             throw new Exception('Reel video file is missing or failed to upload. Please try again.');
         }
 
@@ -1612,6 +1623,12 @@ public function add_post_post()
         ]);
 
     } catch (Exception $e) {
+        // Remove the half-created post so no empty post appears in the feed.
+        if (isset($post_id) && $post_id) {
+            $this->db->where('post_id', $post_id)->delete('post_image');
+            $this->db->where('post_id', $post_id)->delete('post_video');
+            $this->db->where('post_id', $post_id)->delete('posts');
+        }
         echo json_encode([
             "response_code" => "0",
             "message"       => $e->getMessage(),
