@@ -2624,6 +2624,43 @@ private function validate_token_get_user_id()
 }
 
 /**
+ * Raw Authorization header with the same fallbacks as _get_bearer_token().
+ * Some production servers drop HTTP_AUTHORIZATION from $_SERVER.
+ */
+private function _get_auth_header_raw()
+{
+    $authHeader = $this->input->get_request_header('Authorization');
+    if (empty($authHeader)) {
+        $authHeader = $_SERVER['HTTP_AUTHORIZATION']
+            ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+            ?? '';
+    }
+    if (empty($authHeader) && function_exists('apache_request_headers')) {
+        $headers = apache_request_headers();
+        if (is_array($headers)) {
+            foreach ($headers as $key => $value) {
+                if (strcasecmp((string) $key, 'Authorization') === 0) {
+                    $authHeader = $value;
+                    break;
+                }
+            }
+        }
+    }
+    if (empty($authHeader) && function_exists('getallheaders')) {
+        $headers = getallheaders();
+        if (is_array($headers)) {
+            foreach ($headers as $key => $value) {
+                if (strcasecmp((string) $key, 'Authorization') === 0) {
+                    $authHeader = $value;
+                    break;
+                }
+            }
+        }
+    }
+    return (string) $authHeader;
+}
+
+/**
  * Read Bearer token in a way that works on Apache and PHP's built-in server.
  * `getallheaders()` often omits Authorization under `php -S`.
  */
@@ -10332,9 +10369,7 @@ $this->db->query("SET NAMES utf8mb4");
     // ===============================
     // 1. READ AUTHORIZATION HEADER
     // ===============================
-    $authHeader = $_SERVER['HTTP_AUTHORIZATION']
-        ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
-        ?? '';
+    $authHeader = $this->_get_auth_header_raw();
 
     if (empty($authHeader)) {
         echo json_encode([
@@ -10481,7 +10516,7 @@ $this->db->query("SET NAMES utf8mb4");
 
 private function getUserFromToken()
 {
-    $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+    $authHeader = $this->_get_auth_header_raw();
 
     if (!$authHeader) {
         return false;
@@ -10702,9 +10737,7 @@ public function new_chat_api_post()
     ===================================================== */
         $this->db->query("SET NAMES utf8mb4");
 
-    $authHeader = $_SERVER['HTTP_AUTHORIZATION']
-        ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
-        ?? '';
+    $authHeader = $this->_get_auth_header_raw();
 
     if (strpos($authHeader, 'Bearer ') !== 0) {
         return $this->json_error('Token missing', 401);
